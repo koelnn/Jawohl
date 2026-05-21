@@ -1,0 +1,33 @@
+{
+  "name": "journal",
+  "productName": "Journal",
+  "description": "个人效率与健康管理工具",
+  "main": "main.js",
+  "version": "1.0.0",
+  "author": "doct",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "41.1.1",
+    "electron-builder": "^24.6.4"
+  },
+  "build": {
+    "appId": "com.doct.journal",
+    "productName": "Journal",
+    "directories": {
+      "output": "build"
+    },
+    "files": [
+      "**/*",
+      "!build",
+      "!node_modules/.cache"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "icon.png",
+      "signAndEditExecutable": false
+    }
+  }
+}

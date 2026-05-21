@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Journal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --color-morning: #E07B5A;
+            --color-morning-light: #FDF0EB;
+            --color-morning-bg: #FFF7F4;
+            --color-afternoon: #4D9DE0;
+            --color-afternoon-light: #EBF4FC;
+            --color-afternoon-bg: #F5FAFD;
+            --color-evening: #8B6BAE;
+            --color-evening-light: #F4F0F8;
+            --color-evening-bg: #FAF8FC;
+        }
+        body { background: #f9fafb; margin: 0; padding: 0; }
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.6); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 1000; visibility: hidden; opacity: 0; transition: all 0.2s; }
+        .modal-overlay.active { visibility: visible; opacity: 1; }
+        .modal-content { background: white; border-radius: 1.5rem; max-width: 90vw; width: 720px; max-height: 85vh; overflow-y: auto; padding: 1.2rem; }
+        .two-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+        .countdown-card { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 1rem; padding: 0.8rem; cursor: pointer; height: 100%; display: flex; flex-direction: column; justify-content: center; }
+        .countdown-name { font-size: 0.7rem; color: rgba(255,255,255,0.85); text-align: left; }
+        .countdown-days { font-size: 1.8rem; font-weight: 800; text-align: center; color: white; letter-spacing: 2px; }
+        .progress-container { width: 200px; height: 6px; background: #e5e7eb; border-radius: 3px; position: relative; }
+        .progress-fill { height: 100%; background: #3b82f6; border-radius: 3px; width: 0%; transition: width 0.4s; }
+        .target-dot { position: absolute; top: -8px; width: 20px; text-align: center; font-size: 16px; transform: translateX(-50%); cursor: pointer; transition: filter 0.3s; z-index: 5; }
+        .target-dot.completed { filter: drop-shadow(0 0 4px gold); }
+        .btn-sm { font-size: 0.7rem; padding: 0.2rem 0.6rem; border-radius: 9999px; background: #3b82f6; color: white; border: none; cursor: pointer; }
+        .two-col-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; align-items: stretch; margin-top: 0.6rem; }
+        .left-panel { display: flex; flex-direction: column; gap: 0.55rem; }
+        .right-panel { min-width: 0; overflow-x: hidden; display: flex; flex-direction: column; }
+        .timeline-inner { flex: 1; display: flex; flex-direction: column; min-height: 280px; }
+        .timeline-canvas-wrap { flex: 1; width: 100%; overflow: hidden; position: relative; background: #fdfdfd; border-radius: 0 0 0.85rem 0.85rem; min-height: 260px; }
+        canvas#timelineCanvas { display: block; width: 100%; height: auto; cursor: pointer; }
+        .period-widget { background: #fff; border-radius: 0.7rem; border: 1.5px solid #e5e7eb; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; overflow: hidden; transition: all 0.2s; min-height: 62px; }
+        .period-widget:hover { box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        .period-info-cell { grid-row: 1 / 3; grid-column: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0.35rem 0.4rem; text-align: center; gap: 0.15rem; cursor: pointer; border-right: 1px dashed #e5e7eb; transition: background 0.2s; }
+        .period-info-cell:hover { background: #f1f5f9; }
+        .period-info-cell .period-emoji { font-size: 1.25rem; line-height: 1; }
+        .period-info-cell .period-name { font-weight: 700; font-size: 0.7rem; color: #374151; line-height: 1.1; }
+        .period-info-cell .period-time-range { font-size: 0.6rem; color: #6b7280; font-weight: 500; background: #f9fafb; padding: 0.12rem 0.4rem; border-radius: 0.4rem; white-space: nowrap; min-width: 60px; text-align: center; }
+        .period-info-cell .period-time-range.empty { color: #cbd5e1; font-style: italic; }
+        .btn-attend, .btn-leave { border: none; cursor: pointer; font-weight: 700; font-size: 0.65rem; padding: 0.25rem 0.3rem; transition: all 0.13s; display: flex; align-items: center; justify-content: center; gap: 0.2rem; letter-spacing: 0.02em; white-space: nowrap; }
+        .btn-attend:active, .btn-leave:active { transform: scale(0.94); filter: brightness(0.9); }
+        .period-widget.morning { border-color: #f0d5cb; background: var(--color-morning-bg); }
+        .period-widget.morning .period-info-cell { background: var(--color-morning-light); }
+        .period-widget.morning .btn-attend { background: #fae8e1; color: #a04a2f; }
+        .period-widget.morning .btn-attend:hover { background: #f5d5ca; }
+        .period-widget.morning .btn-leave { background: #fdf2ed; color: #b8553a; }
+        .period-widget.morning .btn-leave:hover { background: #fae3d9; }
+        .period-widget.afternoon { border-color: #c8dff4; background: var(--color-afternoon-bg); }
+        .period-widget.afternoon .period-info-cell { background: var(--color-afternoon-light); }
+        .period-widget.afternoon .btn-attend { background: #dceaf7; color: #2d6da4; }
+        .period-widget.afternoon .btn-attend:hover { background: #c8dff4; }
+        .period-widget.afternoon .btn-leave { background: #eaf2fa; color: #3577b0; }
+        .period-widget.afternoon .btn-leave:hover { background: #d6e6f5; }
+        .period-widget.evening { border-color: #d9cee5; background: var(--color-evening-bg); }
+        .period-widget.evening .period-info-cell { background: var(--color-evening-light); }
+        .period-widget.evening .btn-attend { background: #e6ddf0; color: #5d3f7a; }
+        .period-widget.evening .btn-attend:hover { background: #d9cee5; }
+        .period-widget.evening .btn-leave { background: #efe8f5; color: #6b4a8a; }
+        .period-widget.evening .btn-leave:hover { background: #e3d8ed; }
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.3rem; background: linear-gradient(135deg, #f0f4ff 0%, #fef9f0 100%); border-radius: 0.85rem; padding: 0.6rem 0.5rem; border: 1px solid #e5e7eb; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
+        .stat-cell { text-align: center; padding: 0.25rem 0.1rem; }
+        .stat-cell.title-cell { font-size: 0.6rem; color: #475569; font-weight: 600; line-height: 1.2; }
+        .stat-cell.data-cell { font-size: 0.7rem; font-weight: 700; color: #1e293b; white-space: nowrap; }
+        .stat-cell.eff-cell { font-size: 0.75rem; font-weight: 800; }
+        .mini-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.45); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; z-index: 1001; visibility: hidden; opacity: 0; transition: 0.2s; }
+        .mini-modal-overlay.open { visibility: visible; opacity: 1; }
+        .mini-modal-box { background: #fff; border-radius: 1.2rem; padding: 1.4rem; width: 90%; max-width: 380px; box-shadow: 0 16px 48px rgba(0,0,0,0.18); }
+        .mini-modal-box h3 { font-weight: 700; color: #1e293b; margin-bottom: 0.7rem; }
+        .mini-modal-box textarea { width: 100%; padding: 0.55rem 0.7rem; border: 1px solid #d1d5db; border-radius: 0.6rem; font-size: 0.82rem; font-family: inherit; resize: vertical; }
+        .btn-cancel { background: #e5e7eb; color: #374151; border: none; padding: 0.45rem 1rem; border-radius: 2rem; cursor: pointer; font-weight: 600; font-size: 0.78rem; }
+        .btn-save { background: #6366f1; color: #fff; border: none; padding: 0.45rem 1.2rem; border-radius: 2rem; cursor: pointer; font-weight: 600; font-size: 0.78rem; }
+        .toast { position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%) translateY(120px); background: #1e293b; color: #fff; padding: 0.6rem 1.4rem; border-radius: 2rem; font-size: 0.8rem; font-weight: 600; z-index: 1100; transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1); pointer-events: none; }
+        .toast.show { transform: translateX(-50%) translateY(0); }
+        .stat-summary-card { background: #f3f4f6; border-radius: 1rem; padding: 0.8rem; margin: 0.5rem 0; }
+        .stat-row { display: flex; justify-content: space-between; margin: 0.4rem 0; font-size: 0.85rem; }
+        .stat-row .value { font-weight: 700; font-family: monospace; }
+        .week-grid-stats { display: flex; justify-content: space-between; gap: 12px; margin: 1rem 0; flex-wrap: wrap; }
+        .week-day-card { text-align: center; flex: 1; background: #f9fafb; border-radius: 16px; padding: 8px 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); cursor: pointer; transition: 0.1s; }
+        .week-day-card:hover { background: #eef2ff; }
+        .week-day-name { font-size: 12px; font-weight: 600; color: #6b7280; margin-bottom: 6px; }
+        .week-day-status { font-size: 18px; display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; }
+        .heatmap-wrap { overflow-x: auto; margin: 0.5rem 0; }
+        .year-control { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 8px 0; }
+        .setting-row-inline { display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap; margin: 0.8rem 0; }
+        .setting-item { flex: 1; min-width: 150px; }
+        .setting-item label { font-size: 0.8rem; font-weight: 500; display: block; margin-bottom: 4px; }
+        .setting-item input { width: 100%; padding: 4px 8px; border-radius: 8px; border: 1px solid #d1d5db; font-size: 0.8rem; }
+        .setting-item button { margin-top: 4px; width: 100%; }
+        .flex-between { display: flex; justify-content: space-between; align-items: center; }
+        .page { display: none; }
+        .page.active { display: block; }
+        .hidden { display: none; }
+        .badge-container { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 1rem 0; justify-content: center; }
+        .badge { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.9rem; border-radius: 9999px; font-size: 0.8rem; font-weight: 600; border: 1px solid; }
+        .badge-locked { background-color: #f3f4f6; color: #9ca3af; border-color: #e5e7eb; }
+        .badge-unlocked { background: linear-gradient(135deg, #fef3c7, #fde68a); color: #b45309; border-color: #fbbf24; }
+        .week-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin: 1rem 0; }
+        .cal-cell { aspect-ratio: 1; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10px; cursor: pointer; background: #f3f4f6; }
+        .cal-cell.done { background: #d1fae5; color: #10b981; }
+        .cal-cell.partial { background: #fef3c7; color: #f59e0b; }
+        .cal-cell.missed { background: #f3f4f6; color: #9ca3af; }
+        .cal-cell.today { border: 2px solid #1f2937; }
+        .trend-chart-container { height: 260px; margin-bottom: 24px; }
+        .main-content-wrapper {min-width: 600px;}
+        /* 隐藏滚动条 */
+        ::-webkit-scrollbar {display: none;}
+        body {-ms-overflow-style: none;  scrollbar-width: none;}
+    </style>
+</head>
+<body>
+<div class="draggable-area" style="-webkit-app-region: drag; position: fixed; top: 0; left: 0; right: 0; height: 30px; background: transparent; z-index: 10000;"></div>
+<div class="mx-auto p-3 md:p-4 main-content-wrapper" style="max-width: 900px; width: 100%;">
+
+    <!-- 头部进度条 + 页面切换 -->
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-2 border-b border-amber-200">
+        <div class="flex items-center gap-4 flex-wrap">
+            <div class="progress-container relative w-64">
+                <div id="progressFill" class="progress-fill"></div>
+                <div id="target1" class="target-dot" style="left: 0%;" onclick="openWorkoutModal()" title="运动打卡">🔥</div>
+                <div id="target2" class="target-dot" style="left: 50%;" title="学习页面 | 时长目标(≥5h)">🎓</div>
+                <div id="target3" class="target-dot" style="left: 100%;" title="饮食页面 | 饮食目标">🍎</div>
+            </div>
+            <span class="text-xs text-gray-500 cursor-pointer hover:text-gray-700 px-2 py-1 rounded-full bg-gray-50" onclick="openStatsModal()">📊 今日成就</span>
+            <span class="text-xs text-gray-500 cursor-pointer hover:text-gray-700 px-2 py-1 rounded-full bg-gray-50" onclick="openCalorieModal()">
+                <i class="fas fa-fire text-red-500"></i> 热量缺口 <span id="gapBadge" class="ml-1 font-mono">0</span>
+            </span>
+        </div>
+        <div id="inspireText" class="text-sm md:text-base font-serif italic text-amber-700 tracking-wide bg-amber-50/50 px-3 py-1 rounded-full shadow-sm cursor-pointer hover:bg-amber-100 transition">
+            变换人生是避无可避
+        </div>
+    </div>
+
+    <div class="content-area">
+        <div id="pageStudy" class="page active">
+            <div class="two-cols">
+                <div class="bg-white rounded-2xl shadow-md p-4 border-l-4 border-pink-500">
+                    <div class="flex justify-between items-center">
+                        <h2 class="font-bold text-gray-700 text-sm">今日计时</h2>
+                        <button id="toggleTimerBtn" class="bg-orange-500 text-white text-xs px-3 py-1.5 rounded-full transition"><i class="fas fa-play"></i> 开始</button>
+                    </div>
+                    <div class="text-center mt-2">
+                        <span id="currentTimerDisplay" class="font-mono font-bold text-orange-600 text-2xl tracking-wide">0时0分0秒</span>
+                    </div>
+                </div>
+                <div class="countdown-card" onclick="openCountdownEditModal()">
+                    <div class="countdown-name" id="countdownName">加载中...</div>
+                    <div class="countdown-days" id="countdownDays">--天</div>
+                    <div class="text-center text-white/60 text-[10px]"><i class="fas fa-edit"></i> 点击编辑</div>
+                </div>
+            </div>
+
+            <!-- 打卡模块 -->
+            <div class="bg-white rounded-2xl shadow-md p-4 mb-4">
+                <div class="flex justify-between items-center mb-2">
+                    <h2 class="font-bold text-gray-700"><i class="fas fa-sun text-orange-500"></i> 📅 打卡</h2>
+                    <div class="flex gap-2">
+                        <button class="btn-sm" onclick="exportICS()"><i class="fas fa-calendar-plus"></i> 导出</button>
+                        <button class="btn-sm bg-purple-500 hover:bg-purple-600" onclick="openTrendModal()"><i class="fas fa-chart-line"></i> 趋势分析</button>
+                    </div>
+                </div>
+                <div class="two-col-layout">
+                    <div class="left-panel" id="leftPanel">
+                        <div class="period-widget morning">
+                            <div class="period-info-cell" onclick="clearPeriod('morning')" title="点击取消打卡">
+                                <span class="period-emoji">🌅</span><span class="period-name">早朝</span>
+                                <span class="period-time-range empty" id="timeRange-morning">- - -</span>
+                            </div>
+                            <button class="btn-attend" onclick="checkTime('morning','start')"><i class="fas fa-arrow-up"></i>上朝</button>
+                            <button class="btn-leave" onclick="checkTime('morning','end')"><i class="fas fa-arrow-down"></i>退朝</button>
+                        </div>
+                        <div class="period-widget afternoon">
+                            <div class="period-info-cell" onclick="clearPeriod('afternoon')" title="点击取消打卡">
+                                <span class="period-emoji">☀️</span><span class="period-name">午朝</span>
+                                <span class="period-time-range empty" id="timeRange-afternoon">- - -</span>
+                            </div>
+                            <button class="btn-attend" onclick="checkTime('afternoon','start')"><i class="fas fa-arrow-up"></i>上朝</button>
+                            <button class="btn-leave" onclick="checkTime('afternoon','end')"><i class="fas fa-arrow-down"></i>退朝</button>
+                        </div>
+                        <div class="period-widget evening">
+                            <div class="period-info-cell" onclick="clearPeriod('evening')" title="点击取消打卡">
+                                <span class="period-emoji">🌙</span><span class="period-name">晚朝</span>
+                                <span class="period-time-range empty" id="timeRange-evening">- - -</span>
+                            </div>
+                            <button class="btn-attend" onclick="checkTime('evening','start')"><i class="fas fa-arrow-up"></i>上朝</button>
+                            <button class="btn-leave" onclick="checkTime('evening','end')"><i class="fas fa-arrow-down"></i>退朝</button>
+                        </div>
+                        <div class="stats-grid" id="statsGrid">
+                            <div class="stat-cell title-cell">今日时长/到岗</div>
+                            <div class="stat-cell title-cell">本周时长/到岗</div>
+                            <div class="stat-cell title-cell">本月时长/到岗</div>
+                            <div class="stat-cell data-cell"><span id="todayFocusHours">0.0</span> / <span id="todayWorkHours">0.0</span> h</div>
+                            <div class="stat-cell data-cell"><span id="weekFocusHours">0.0</span> / <span id="weekWorkHours">0.0</span> h</div>
+                            <div class="stat-cell data-cell"><span id="monthFocusHours">0.0</span> / <span id="monthWorkHours">0.0</span> h</div>
+                            <div class="stat-cell eff-cell" id="statTodayEfficiency">0%</div>
+                            <div class="stat-cell eff-cell" id="statWeekEfficiency">0%</div>
+                            <div class="stat-cell eff-cell" id="statMonthEfficiency">0%</div>
+                        </div>
+                    </div>
+                    <div class="right-panel" id="rightPanel">
+                        <div class="timeline-inner">
+                            <div class="timeline-canvas-wrap" id="timelineCanvasWrap">
+                                <canvas id="timelineCanvas"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div id="pageDiet" class="page">
+            <iframe id="canteenIframe" src="canteen.html" style="width:100%;height:85vh;border:none;border-radius:1rem;"></iframe>
+        </div>
+    </div>
+</div>
+
+<!-- 今日成就统计弹窗 -->
+<div id="statsModal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 760px;">
+        <div class="flex-between"><h2 class="font-bold text-lg">📊 打卡统计</h2><span style="cursor:pointer; font-size:24px;" onclick="closeStatsModal()">&times;</span></div>
+        <div id="statsModalContent"></div>
+    </div>
+</div>
+
+<!-- 热量缺口弹窗 -->
+<div id="calorieModal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 760px;">
+        <div class="flex-between"><h2 class="font-bold text-lg"><i class="fas fa-fire text-red-500"></i> 热量管理</h2><span style="cursor:pointer; font-size:24px;" onclick="closeCalorieModal()">&times;</span></div>
+        <div id="calorieModalContent"></div>
+    </div>
+</div>
+
+<!-- 趋势分析弹窗 -->
+<div id="trendModal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 800px;">
+        <div class="flex-between"><h2 class="font-bold text-lg">📈 学习趋势分析</h2><span style="cursor:pointer; font-size:24px;" onclick="closeTrendModal()">&times;</span></div>
+        <div class="trend-chart-container"><canvas id="modalWeeklyChart"></canvas></div>
+        <div class="trend-chart-container"><canvas id="modalMonthlyChart"></canvas></div>
+    </div>
+</div>
+
+<!-- 其他弹窗 -->
+<div id="backupMenuModal" class="modal-overlay"><div class="modal-content p-4" style="max-width: 300px;"><div class="flex-between"><h3>📦 数据管理</h3><span class="text-xl cursor-pointer" onclick="closeModals()">&times;</span></div><div class="space-y-2 mt-3"><button id="backupDataBtn" class="w-full bg-green-500 text-white py-2 rounded">💾 备份数据</button><button id="restoreDataBtn" class="w-full bg-amber-500 text-white py-2 rounded">📥 恢复数据</button></div></div></div>
+<div id="confirmModal" class="modal-overlay"><div class="modal-content p-5" style="max-width: 360px;"><div class="text-center"><div class="text-3xl mb-2">⚠️</div><h3 id="confirmTitle" class="font-bold text-lg">确认操作</h3><p id="confirmMessage" class="text-gray-600 mt-2 text-sm">确定要执行此操作吗？</p><div class="flex gap-3 mt-6"><button id="confirmCancelBtn" class="flex-1 bg-gray-200 rounded-xl">取消</button><button id="confirmOkBtn" class="flex-1 bg-red-500 text-white rounded-xl">确定</button></div></div></div></div>
+<div id="workoutCaloriesModal" class="modal-overlay"><div class="modal-content p-4"><div class="flex-between"><h3>🏋️ 运动打卡</h3><span class="text-xl cursor-pointer" onclick="closeModals()">&times;</span></div><input type="text" id="workoutCaloriesInput" class="w-full p-2 border rounded my-2" placeholder="消耗热量 (kcal)" inputmode="numeric" pattern="\d*" oninput="this.value = this.value.replace(/[^0-9]/g, '')"><div class="flex gap-2"><button onclick="saveWorkoutCalories()" class="flex-1 bg-red-500 text-white py-2 rounded">✅ 确认</button><button onclick="cancelWorkoutFromModal()" class="flex-1 bg-gray-200 py-2 rounded">❌ 取消</button></div></div></div>
+<div id="countdownEditModal" class="modal-overlay"><div class="modal-content p-4"><div class="flex-between"><h3>⏰ 编辑倒计时</h3><span class="text-xl cursor-pointer" onclick="closeModals()">&times;</span></div><input type="text" id="countdownEventName" class="w-full p-2 border rounded my-2"><input type="date" id="countdownDate" class="w-full p-2 border rounded"><button onclick="saveCountdown()" class="w-full bg-purple-600 text-white py-2 rounded mt-2">保存</button></div></div>
+<div class="mini-modal-overlay" id="noteModalOverlay"><div class="mini-modal-box"><h3>📝 添加备注</h3><input type="hidden" id="notePeriodKey"><textarea id="noteContent" rows="3"></textarea><div class="flex gap-2 mt-3 justify-end"><button class="btn-cancel" onclick="closeNoteModal()">取消</button><button class="btn-save" onclick="saveNote()">保存</button></div></div></div>
+<div class="toast" id="toastEl"></div>
+<input type="file" id="importInput" accept=".json" class="hidden">
+
+<script>
+    // ================= 数据模型 =================
+    let appData = {
+        focusSessions: [], checkRecords: {}, weights: [],
+        countdown: { name: "项目截止", year: 2025, month: 12, day: 31 },
+        lastBackupDate: null, periodNotes: {}, dietRecords: []
+    };
+    let timerInterval = null, currentTimerStart = null, accumulatedSeconds = 0;
+    let confirmResolve = null;
+    let modalWeeklyChart = null, modalMonthlyChart = null;
+
+    // 热量相关键名
+    const STORAGE_WEEK = 'ct_week_v26';
+    const STORAGE_CONSUMPTION = 'ct_consumption_v26';
+    const STORAGE_DEFICIT_GOAL = 'ct_deficit_goal_v26';
+    const STORAGE_BASAL = 'ct_basal_metabolism';
+
+    let consumptionData = {};
+    let weekData = {};
+    let deficitGoal = 300;
+    let basalMetabolism = 1800;
+
+    const getTodayStr = () => new Date().toISOString().slice(0,10);
+    const formatTimeHM = (date) => `${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`;
+    const PERIOD_ORDER = ['morning', 'afternoon', 'evening'];
+    const PERIOD_COLORS = { morning: '#E07B5A', afternoon: '#4D9DE0', evening: '#8B6BAE' };
+
+    function loadHeatData() {
+        const rawWeek = localStorage.getItem(STORAGE_WEEK);
+        weekData = rawWeek ? JSON.parse(rawWeek) : {};
+        const rawConsume = localStorage.getItem(STORAGE_CONSUMPTION);
+        consumptionData = rawConsume ? JSON.parse(rawConsume) : {};
+        deficitGoal = localStorage.getItem(STORAGE_DEFICIT_GOAL) ? parseInt(localStorage.getItem(STORAGE_DEFICIT_GOAL)) : 300;
+        basalMetabolism = localStorage.getItem(STORAGE_BASAL) ? parseInt(localStorage.getItem(STORAGE_BASAL)) : 1800;
+    }
+    function saveConsumptionData() { localStorage.setItem(STORAGE_CONSUMPTION, JSON.stringify(consumptionData)); }
+    function saveDeficitGoalLocal() { localStorage.setItem(STORAGE_DEFICIT_GOAL, deficitGoal); }
+    function saveBasalLocal() { localStorage.setItem(STORAGE_BASAL, basalMetabolism); }
+
+    function getTodayHeat() {
+        const today = getTodayStr();
+        const intake = (weekData[today] && weekData[today].cal) ? weekData[today].cal : 0;
+        const consumed = consumptionData[today] || 0;
+        const gap = intake - consumed;
+        return { intake, consumed, gap };
+    }
+    function updateGapBadge() {
+        const { gap } = getTodayHeat();
+        document.getElementById('gapBadge').innerText = gap;
+    }
+
+    // 运动打卡
+    function saveWorkoutCalories() {
+        const cal = parseInt(document.getElementById("workoutCaloriesInput").value);
+        if(isNaN(cal) || cal <= 0) { alert("请输入有效热量"); return; }
+        const today = getTodayStr();
+        consumptionData[today] = (consumptionData[today] || 0) + cal;
+        saveConsumptionData();
+        updateProgressTargets();
+        closeModals();
+        renderAll();
+        updateGapBadge();
+        showToast(`🔥 运动消耗 +${cal} kcal，累计 ${consumptionData[today]} kcal`);
+        window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_CONSUMPTION, newValue: JSON.stringify(consumptionData) }));
+    }
+    function cancelWorkoutFromModal() {
+        const today = getTodayStr();
+        if(consumptionData[today]) {
+            if(confirm('确定要清空今日所有运动消耗记录吗？')) {
+                delete consumptionData[today];
+                saveConsumptionData();
+                updateProgressTargets();
+                renderAll();
+                updateGapBadge();
+                showToast("已清空今日运动消耗");
+            }
+        } else { showToast("今日尚无运动记录"); }
+        closeModals();
+    }
+
+    // 进度条
+    function updateProgressTargets() {
+        const todayFocus = getFocusMinutesForDate(getTodayStr());
+        const target1 = (consumptionData[getTodayStr()] || 0) > 0;
+        const target2 = todayFocus >= 300;
+        const rawDiet = localStorage.getItem('ct_week_v22');
+        const dietData = rawDiet ? JSON.parse(rawDiet) : {};
+        const target3 = !!dietData[getTodayStr()];
+        const total = (target1?1:0)+(target2?1:0)+(target3?1:0);
+        document.getElementById("progressFill").style.width = `${total/3*100}%`;
+        document.querySelectorAll(".target-dot").forEach((dot,i) => dot.classList.toggle("completed", [target1,target2,target3][i]));
+    }
+
+    // ========== 今日成就弹窗 ==========
+    let statsHeatmapYear = new Date().getFullYear();
+    function getGoalStatusForDate(dateStr) {
+        const sport = (consumptionData[dateStr] || 0) > 0;
+        const focusMin = getFocusMinutesForDate(dateStr);
+        const study = focusMin >= 300;
+        const diet = !!(weekData[dateStr] && weekData[dateStr].cal);
+        return { sport, study, diet };
+    }
+    function renderStatsWeekGrid() {
+        const weekDays = ['一','二','三','四','五','六','日'];
+        let start = new Date(); start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+        let html = '<div class="week-grid">';
+        for(let i=0;i<7;i++) {
+            let d = new Date(start); d.setDate(start.getDate()+i);
+            let ds = d.toISOString().slice(0,10);
+            let {sport,study,diet} = getGoalStatusForDate(ds);
+            let total = (sport?1:0)+(study?1:0)+(diet?1:0);
+            let cls = 'cal-cell';
+            if(total===3) cls += ' done';
+            else if(total>0) cls += ' partial';
+            else cls += ' missed';
+            if(ds===getTodayStr()) cls += ' today';
+            html += `<div class="${cls}" onclick="showDayGoalDetail('${ds}')"><div>${weekDays[i]}</div><div>${sport?'🏋️':''}${study?'📚':''}${diet?'🍎':''}</div></div>`;
+        }
+        html += '</div>';
+        return html;
+    }
+    function renderStatsYearHeatmap(year) {
+        const yearStart = new Date(year,0,1); const today = new Date();
+        let startDate = new Date(yearStart); startDate.setDate(startDate.getDate() - ((startDate.getDay() + 6) % 7));
+        let weeks = []; let cur = new Date(startDate);
+        const endDate = new Date(year,11,31);
+        while(cur <= endDate) { let week=[]; for(let i=0;i<7;i++){ let dt=new Date(cur); week.push(dt); cur.setDate(cur.getDate()+1); } weeks.push(week); }
+        const CELL=12, STEP=14, leftMargin=28, svgWidth=leftMargin+weeks.length*STEP+20, svgHeight=130;
+        let svg = `<svg width="100%" viewBox="0 0 ${svgWidth} ${svgHeight}" xmlns="http://www.w3.org/2000/svg">`;
+        const monthLabels = [1,2,3,4,5,6,7,8,9,10,11,12].map(m=>new Date(year,m-1,1));
+        monthLabels.forEach(m=>{ let weekIdx=Math.floor((m-startDate)/7/86400000); if(weekIdx>=0 && weekIdx<weeks.length) svg+=`<text x="${leftMargin+weekIdx*STEP+2}" y="12" font-size="8" fill="#9CA3AF">${m.getMonth()+1}月</text>`; });
+        const todayKey = getTodayStr();
+        weeks.forEach((week,wi)=> week.forEach((dt,di)=>{ let x=leftMargin+wi*STEP, y=20+di*STEP; let ds=dt.toISOString().slice(0,10); let isFuture=dt>today; let {sport,study,diet}=getGoalStatusForDate(ds); let total=(sport?1:0)+(study?1:0)+(diet?1:0); let fill='#E5E7EB'; if(!isFuture && dt.getFullYear()===year){ if(total===3) fill='#10B981'; else if(total>0) fill='#F59E0B'; else fill='#E5E7EB'; } let stroke=(ds===todayKey && dt.getFullYear()===year)?'stroke="#1A1A1A" stroke-width="1.2"':''; svg+=`<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="2" fill="${fill}" ${stroke} onclick="showDayGoalDetail('${ds}')" style="cursor:pointer;"><title>${ds}</title></rect>`; }));
+        svg+='</svg>';
+        return svg;
+    }
+    function renderStatsBadges() {
+        const activeSet = new Set();
+        Object.keys(weekData).forEach(d=>{ if(weekData[d]?.cal) activeSet.add(d); });
+        Object.keys(consumptionData).forEach(d=>{ if(consumptionData[d]>0) activeSet.add(d); });
+        appData.focusSessions.forEach(s=>{ if(s.dateStr) activeSet.add(s.dateStr); });
+        const totalActive = activeSet.size;
+        const badges = [{days:3,emoji:'🌱'},{days:7,emoji:'🌿'},{days:14,emoji:'🌸'},{days:30,emoji:'🌟'},{days:100,emoji:'🏆'},{days:183,emoji:'👑'},{days:365,emoji:'💎'}];
+        let html = '<div class="badge-container">';
+        badges.forEach(b=>{ let unlocked = totalActive >= b.days; html += `<div class="badge ${unlocked?'badge-unlocked':'badge-locked'}">${b.emoji} ${b.days}天</div>`; });
+        html += '</div>';
+        return html;
+    }
+    function refreshStatsModal() {
+        const content = `
+            <div><h3 class="font-semibold text-gray-700">📅 本周进度（运动/学习/饮食）</h3>${renderStatsWeekGrid()}</div>
+            <div class="year-control mt-4"><button class="btn-sm" id="statsPrevYearBtn">‹</button><span id="statsHeatmapYear" class="mx-2">${statsHeatmapYear}</span><button class="btn-sm" id="statsNextYearBtn">›</button></div>
+            <div class="heatmap-wrap">${renderStatsYearHeatmap(statsHeatmapYear)}</div>
+            <div class="legend flex justify-center gap-4 mt-2 text-xs"><span><span class="inline-block w-3 h-3 bg-emerald-500 rounded"></span>3项全达成</span><span><span class="inline-block w-3 h-3 bg-amber-500 rounded"></span>达成1-2项</span><span><span class="inline-block w-3 h-3 bg-gray-300 rounded"></span>未记录/未达成</span></div>
+            ${renderStatsBadges()}
+        `;
+        document.getElementById('statsModalContent').innerHTML = content;
+        document.getElementById('statsPrevYearBtn')?.addEventListener('click',()=>{ statsHeatmapYear--; refreshStatsModal(); });
+        document.getElementById('statsNextYearBtn')?.addEventListener('click',()=>{ statsHeatmapYear++; refreshStatsModal(); });
+    }
+    function openStatsModal() { refreshStatsModal(); document.getElementById('statsModal').classList.add('active'); }
+    function closeStatsModal() { document.getElementById('statsModal').classList.remove('active'); }
+    function showDayGoalDetail(dateStr) {
+        const {sport,study,diet} = getGoalStatusForDate(dateStr);
+        alert(`${dateStr}\n✅ 运动：${sport ? '已完成' : '未完成'}\n🎓 学习：${study ? '已完成(≥5h)' : '未完成'}\n🍎 饮食：${diet ? '已记录' : '未记录'}`);
+    }
+
+    // ========== 热量缺口弹窗 ==========
+    let deficitHeatmapYear = new Date().getFullYear();
+    function compliant(entry) { return entry && entry.cal>=1400 && entry.cal<=1800 && entry.pro>=110; }
+    function calcDietStreaks() {
+        const today = new Date();
+        let cur = 0, d = new Date(today);
+        for(let i=0;i<365;i++){ const k = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; if(!weekData[k] || !compliant(weekData[k])){ if(i===0){ d.setDate(d.getDate()-1); continue; } break; } cur++; d.setDate(d.getDate()-1); }
+        let best=0,run=0,prev=null;
+        const keys = Object.keys(weekData).filter(k=>compliant(weekData[k])).sort();
+        for(const k of keys){ if(prev){ const diff=Math.round((new Date(k)-new Date(prev))/86400000); run=diff===1?run+1:1; }else run=1; if(run>best) best=run; prev=k; }
+        return {cur, best: Math.max(best,cur)};
+    }
+    function getMonthDietRate() {
+        const now = new Date(); const y=now.getFullYear(), m=now.getMonth();
+        const days = new Date(y,m+1,0).getDate();
+        let logged=0, done=0;
+        for(let d=1;d<=days;d++){ const dt=new Date(y,m,d); if(dt>now) break; const k=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`; const e=weekData[k]; if(e){ logged++; if(compliant(e)) done++; } }
+        return {logged, done, rate: logged?Math.round(done/logged*100):0};
+    }
+    function isDeficitAchieved(dateStr) {
+        const intake = weekData[dateStr]?.cal || 0;
+        const consumed = consumptionData[dateStr] || 0;
+        const gap = intake - consumed;
+        return intake > 0 && gap >= deficitGoal;
+    }
+    function getWeekKeys() {
+        const t=new Date(); const dow=t.getDay()||7; const mon=new Date(t); mon.setDate(t.getDate()-dow+1);
+        let keys=[]; for(let i=0;i<7;i++){ const d=new Date(mon); d.setDate(mon.getDate()+i); keys.push(d.toISOString().slice(0,10)); } return keys;
+    }
+    function renderDeficitWeekStats() {
+        const days=['一','二','三','四','五','六','日'];
+        const keys = getWeekKeys();
+        let html='<div class="week-grid-stats">';
+        keys.forEach((k,i)=>{
+            const intake = weekData[k]?.cal || 0;
+            const consumed = consumptionData[k] || 0;
+            const gap = intake - consumed;
+            const achieved = isDeficitAchieved(k);
+            let status = achieved ? '✅' : (intake>0 ? '⚠️' : '❌');
+            let gapText = gap>0 ? `${gap}` : (gap===0?'0':'');
+            html += `<div class="week-day-card" onclick="showDeficitDayDetail('${k}')"><div class="week-day-name">${days[i]}</div><div class="text-lg">${status}</div><div class="text-xs">${gapText}</div></div>`;
+        });
+        html+='</div>';
+        return html;
+    }
+    function renderDeficitYearHeatmap(year) {
+        const yearStart = new Date(year,0,1); const today = new Date();
+        let startDate = new Date(yearStart); startDate.setDate(startDate.getDate() - ((startDate.getDay() + 6) % 7));
+        let weeks = []; let cur = new Date(startDate);
+        const endDate = new Date(year,11,31);
+        while(cur <= endDate) { let week=[]; for(let i=0;i<7;i++){ let dt=new Date(cur); week.push(dt); cur.setDate(cur.getDate()+1); } weeks.push(week); }
+        const CELL=12, STEP=14, leftMargin=28, svgWidth=leftMargin+weeks.length*STEP+20, svgHeight=130;
+        let svg = `<svg width="100%" viewBox="0 0 ${svgWidth} ${svgHeight}" xmlns="http://www.w3.org/2000/svg">`;
+        const monthLabels = [1,2,3,4,5,6,7,8,9,10,11,12].map(m=>new Date(year,m-1,1));
+        monthLabels.forEach(m=>{ let weekIdx=Math.floor((m-startDate)/7/86400000); if(weekIdx>=0 && weekIdx<weeks.length) svg+=`<text x="${leftMargin+weekIdx*STEP+2}" y="12" font-size="8" fill="#9CA3AF">${m.getMonth()+1}月</text>`; });
+        const todayKey = getTodayStr();
+        weeks.forEach((week,wi)=> week.forEach((dt,di)=>{ let x=leftMargin+wi*STEP, y=20+di*STEP; let ds=dt.toISOString().slice(0,10); let isFuture=dt>today; let intake = weekData[ds]?.cal || 0; let gap = intake - (consumptionData[ds]||0); let achieved = isDeficitAchieved(ds); let fill='#F3F4F6'; if(!isFuture && dt.getFullYear()===year){ if(intake===0) fill='#E5E7EB'; else fill = achieved ? '#10B981' : '#F59E0B'; } let stroke = (ds===todayKey && dt.getFullYear()===year)?'stroke="#1A1A1A" stroke-width="1.2"':''; svg+=`<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="2" fill="${fill}" ${stroke} onclick="showDeficitDayDetail('${ds}')" style="cursor:pointer;"><title>${ds}</title></rect>`; }));
+        svg+='</svg>';
+        return svg;
+    }
+    function showDeficitDayDetail(dateStr) {
+        const intake = weekData[dateStr]?.cal || 0;
+        const consumed = consumptionData[dateStr] || 0;
+        const gap = intake - consumed;
+        alert(`${dateStr}\n🍽️ 摄入: ${intake} kcal\n🏃 运动: ${consumed} kcal\n⚖️ 缺口: ${gap} kcal\n🎯 目标缺口: ${deficitGoal} kcal`);
+    }
+    function refreshCalorieModal() {
+        const { intake, consumed, gap } = getTodayHeat();
+        const dietStreaks = calcDietStreaks();
+        const monthDiet = getMonthDietRate();
+        const content = `
+            <div class="stat-summary-card">
+                <div class="stat-row"><span>🍽️ 今日摄入</span><span class="value">${intake}</span> kcal</div>
+                <div class="stat-row"><span>🏃 今日运动消耗</span><span class="value">${consumed}</span> kcal</div>
+                <div class="stat-row"><span>⚖️ 当前热量缺口</span><span class="value font-bold text-blue-600">${gap}</span> kcal</div>
+            </div>
+            <div class="setting-row-inline">
+                <div class="setting-item"><label>🔥 每日基础消耗</label><input type="number" id="basalMetabolism" value="${basalMetabolism}"><button class="btn-sm" onclick="saveBasalMetabolism()">保存</button></div>
+                <div class="setting-item"><label>🎯 每日热量缺口目标</label><input type="number" id="deficitGoalInput" value="${deficitGoal}"><button class="btn-sm" onclick="saveDeficitGoal()">保存</button></div>
+            </div>
+            <div class="stat-summary-card mt-2">
+                <div class="stat-row"><span>🔥 饮食达标连续</span><span class="value">${dietStreaks.cur} / ${dietStreaks.best}</span></div>
+                <div class="stat-row"><span>📊 本月饮食达标率</span><span class="value">${monthDiet.rate}% (${monthDiet.done}/${monthDiet.logged})</span></div>
+            </div>
+            <h3 class="font-semibold text-gray-700 mt-3">📅 本周缺口达标统计</h3>
+            ${renderDeficitWeekStats()}
+            <div class="year-control mt-2"><button class="btn-sm" id="deficitPrevYearBtn">‹</button><span id="deficitHeatmapYear" class="mx-2">${deficitHeatmapYear}</span><button class="btn-sm" id="deficitNextYearBtn">›</button></div>
+            <div class="heatmap-wrap">${renderDeficitYearHeatmap(deficitHeatmapYear)}</div>
+            <div class="legend flex justify-center gap-4 mt-2 text-xs"><span><span class="inline-block w-3 h-3 bg-emerald-500 rounded"></span>缺口达标</span><span><span class="inline-block w-3 h-3 bg-amber-500 rounded"></span>有记录但缺口不足</span><span><span class="inline-block w-3 h-3 bg-gray-300 rounded"></span>无饮食记录</span></div>
+        `;
+        document.getElementById('calorieModalContent').innerHTML = content;
+        document.getElementById('deficitGoalInput').value = deficitGoal;
+        document.getElementById('basalMetabolism').value = basalMetabolism;
+        document.getElementById('deficitPrevYearBtn')?.addEventListener('click',()=>{ deficitHeatmapYear--; refreshCalorieModal(); });
+        document.getElementById('deficitNextYearBtn')?.addEventListener('click',()=>{ deficitHeatmapYear++; refreshCalorieModal(); });
+    }
+    function openCalorieModal() { loadHeatData(); refreshCalorieModal(); document.getElementById('calorieModal').classList.add('active'); }
+    function closeCalorieModal() { document.getElementById('calorieModal').classList.remove('active'); }
+    function saveDeficitGoal() {
+        let newGoal = parseInt(document.getElementById('deficitGoalInput').value);
+        if(!isNaN(newGoal) && newGoal>=0) { deficitGoal = newGoal; saveDeficitGoalLocal(); refreshCalorieModal(); updateGapBadge(); showToast('缺口目标已更新'); }
+    }
+    function saveBasalMetabolism() {
+        let newBasal = parseInt(document.getElementById('basalMetabolism').value);
+        if(!isNaN(newBasal) && newBasal>0) { basalMetabolism = newBasal; saveBasalLocal(); refreshCalorieModal(); showToast('基础消耗已更新'); }
+    }
+
+    // ========== 趋势分析图表 ==========
+    function refreshModalWeekly() {
+        const now=new Date(); const day=now.getDay()||7; const mon=new Date(now); mon.setDate(now.getDate()-day+1); mon.setHours(0,0,0,0);
+        let labels=[], focusH=[], workH=[], eff=[];
+        for(let i=0;i<7;i++){ let d=new Date(mon); d.setDate(mon.getDate()+i); let ds=d.toISOString().slice(0,10); labels.push(`${d.getMonth()+1}/${d.getDate()}`); let f=getFocusMinutesForDate(ds), w=getTotalWorkMinutesForDate(ds); focusH.push(+(f/60).toFixed(1)); workH.push(+(w/60).toFixed(1)); eff.push(w===0?0:+(f/w*100).toFixed(1)); }
+        if(modalWeeklyChart) modalWeeklyChart.destroy(); 
+        let ctx=document.getElementById('modalWeeklyChart').getContext('2d'); 
+        modalWeeklyChart=new Chart(ctx,{ type:'bar', data:{labels, datasets:[{ label:'专注时长(h)', data:focusH, backgroundColor:'#FF8C42', yAxisID:'y', borderRadius:4 },{ label:'到岗总时间(h)', data:workH, backgroundColor:'#4D9DE0', yAxisID:'y', borderRadius:4 },{ label:'有效率(%)', data:eff, type:'line', borderColor:'#10B981', borderWidth:2.5, fill:false, tension:0.3, yAxisID:'y1', pointRadius:3 }]}, options:{ responsive:true, maintainAspectRatio:true, plugins:{ legend:{ position:'top', labels:{ boxWidth:12, font:{ size:10 } } } }, scales:{ y:{ beginAtZero:true, max:12 }, y1:{ beginAtZero:true, max:100, position:'right' } } } });
+    }
+    function refreshModalMonthly() {
+        const now=new Date(); const year=now.getFullYear(), month=now.getMonth(); const days=new Date(year,month+1,0).getDate();
+        let labels=[], focusH=[], workH=[], eff=[];
+        for(let d=1;d<=days;d++){ let ds=`${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`; labels.push(`${month+1}/${d}`); let f=getFocusMinutesForDate(ds), w=getTotalWorkMinutesForDate(ds); focusH.push(+(f/60).toFixed(1)); workH.push(+(w/60).toFixed(1)); eff.push(w===0?0:+(f/w*100).toFixed(1)); }
+        if(modalMonthlyChart) modalMonthlyChart.destroy(); 
+        let ctx=document.getElementById('modalMonthlyChart').getContext('2d'); 
+        modalMonthlyChart=new Chart(ctx,{ type:'bar', data:{labels, datasets:[{ label:'专注时长(h)', data:focusH, backgroundColor:'#FF8C42', yAxisID:'y', borderRadius:4 },{ label:'到岗总时间(h)', data:workH, backgroundColor:'#4D9DE0', yAxisID:'y', borderRadius:4 },{ label:'有效率(%)', data:eff, type:'line', borderColor:'#10B981', borderWidth:2.5, fill:false, tension:0.2, yAxisID:'y1', pointRadius:2 }]}, options:{ responsive:true, maintainAspectRatio:true, plugins:{ legend:{ position:'top' } }, scales:{ y:{ beginAtZero:true, max:12 }, y1:{ beginAtZero:true, max:100, position:'right' } } } });
+    }
+    function openTrendModal() { document.getElementById('trendModal').classList.add('active'); refreshModalWeekly(); refreshModalMonthly(); }
+    function closeTrendModal() { document.getElementById('trendModal').classList.remove('active'); }
+
+    // ========== 原有打卡、计时、时间轴等函数（完整保留）==========
+    function saveData() { localStorage.setItem("emperor_diary_final", JSON.stringify(appData)); }
+    function loadData() {
+        const stored = localStorage.getItem("emperor_diary_final");
+        if (stored) { try { appData = { ...appData, ...JSON.parse(stored) }; } catch(e) { initDefault(); } } else initDefault();
+        if (!appData.weights || !appData.weights.length) appData.weights = [{ id:1, value:95, date:getTodayStr(), note:"初始" }];
+        if (!appData.countdown) appData.countdown = { name:"项目截止", year:2025, month:12, day:31 };
+        if (!appData.lastBackupDate) appData.lastBackupDate = new Date().toISOString();
+        if (!appData.periodNotes) appData.periodNotes = {};
+        saveData();
+        loadHeatData();
+    }
+    function initDefault() { appData = { focusSessions:[], checkRecords:{}, weights:[{id:1,value:95,date:getTodayStr(),note:"初始"}], countdown:{name:"项目截止",year:2025,month:12,day:31}, lastBackupDate:new Date().toISOString(), periodNotes:{}, dietRecords:[] }; }
+    function getFocusMinutesForDate(dateStr) { return appData.focusSessions.filter(s=>s.dateStr===dateStr).reduce((a,b)=>a+b.durationMinutes,0); }
+    function getTotalWorkMinutesForDate(dateStr) {
+        const rec = appData.checkRecords[dateStr] || {}; let total=0;
+        for(const period of PERIOD_ORDER) {
+            const p=rec[period]; if(p && p.start && p.end) {
+                let start,end;
+                if(p.fullTimestamps?.start && p.fullTimestamps?.end) { start=new Date(p.fullTimestamps.start); end=new Date(p.fullTimestamps.end); }
+                else { start=new Date(`${dateStr}T${p.start}:00`); let endDate=new Date(`${dateStr}T${p.end}:00`); if(endDate<start) endDate=new Date(endDate.getTime()+24*3600000); end=endDate; }
+                total += (end-start)/60000;
+            }
+        }
+        return Math.floor(total);
+    }
+    function updateStatsPanel() {
+        const today=getTodayStr();
+        const tf=getFocusMinutesForDate(today), tw=getTotalWorkMinutesForDate(today);
+        document.getElementById("todayFocusHours").innerText=(tf/60).toFixed(1);
+        document.getElementById("todayWorkHours").innerText=(tw/60).toFixed(1);
+        let eff=tw===0?0:Math.round((tf/tw)*100);
+        let el=document.getElementById("statTodayEfficiency");
+        el.innerText=eff+'%'; el.style.color=eff>=80?'#10b981':eff>=50?'#f59e0b':'#ef4444';
+        const now = new Date();
+        const day = now.getDay() || 7;
+        const mon = new Date(now);
+        mon.setDate(now.getDate() - day + 1);
+        let wf=0,ww=0; for(let i=0;i<7;i++){ const d=new Date(mon); d.setDate(mon.getDate()+i); const ds=d.toISOString().slice(0,10); wf+=getFocusMinutesForDate(ds); ww+=getTotalWorkMinutesForDate(ds); }
+        document.getElementById("weekFocusHours").innerText=(wf/60).toFixed(1);
+        document.getElementById("weekWorkHours").innerText=(ww/60).toFixed(1);
+        let weekEff=ww===0?0:Math.round((wf/ww)*100);
+        let weekEl=document.getElementById("statWeekEfficiency");
+        weekEl.innerText=weekEff+'%'; weekEl.style.color=weekEff>=80?'#10b981':weekEff>=50?'#f59e0b':'#ef4444';
+        const monthStart=new Date(now.getFullYear(),now.getMonth(),1);
+        const monthEnd=new Date(now.getFullYear(),now.getMonth()+1,0);
+        let mf=0,mw=0; for(let d=new Date(monthStart); d<=monthEnd; d.setDate(d.getDate()+1)){ const ds=d.toISOString().slice(0,10); mf+=getFocusMinutesForDate(ds); mw+=getTotalWorkMinutesForDate(ds); }
+        document.getElementById("monthFocusHours").innerText=(mf/60).toFixed(1);
+        document.getElementById("monthWorkHours").innerText=(mw/60).toFixed(1);
+        let monthEff=mw===0?0:Math.round((mf/mw)*100);
+        let monthEl=document.getElementById("statMonthEfficiency");
+        monthEl.innerText=monthEff+'%'; monthEl.style.color=monthEff>=80?'#10b981':monthEff>=50?'#f59e0b':'#ef4444';
+    }
+    function updateTimeRangeDisplays() {
+        const today=getTodayStr(); const rec=appData.checkRecords[today]||{};
+        PERIOD_ORDER.forEach(p=>{
+            const el=document.getElementById(`timeRange-${p}`);
+            if(!el) return;
+            const data=rec[p]||{};
+            if(data.start&&data.end) el.textContent=`${data.start}-${data.end}`;
+            else if(data.start&&!data.end) el.textContent=`${data.start}-待退`;
+            else if(!data.start&&data.end) el.textContent=`待上-${data.end}`;
+            else el.textContent='- - -';
+        });
+    }
+    function drawTimeline() {
+        const canvas = document.getElementById('timelineCanvas');
+        const wrap = document.getElementById('timelineCanvasWrap');
+        const rightPanel = document.getElementById('rightPanel');
+        if (!canvas || !wrap || !rightPanel) return;
+        const wrapHeight = wrap.clientHeight;
+        if (wrapHeight < 50) return;
+        const ctx = canvas.getContext('2d');
+        const today = getTodayStr();
+        const records = appData.checkRecords[today] || {};
+        const START_HOUR = 8, END_HOUR = 24;
+        const totalHours = END_HOUR - START_HOUR;
+        const wrapWidth = wrap.clientWidth;
+        const canvasWidth = Math.max(wrapWidth - 4, 200);
+        const canvasHeight = Math.max(wrap.clientHeight - 4, 260);
+        canvas.width = canvasWidth;
+        canvas.height = canvasHeight;
+        canvas.style.width = canvasWidth + 'px';
+        canvas.style.height = canvasHeight + 'px';
+        const margin = { top: 14, bottom: 8, left: 34, right: 14 };
+        const plotWidth = canvasWidth - margin.left - margin.right;
+        const plotHeight = canvasHeight - margin.top - margin.bottom;
+        const barWidth = plotWidth * 0.6;
+        const barX = margin.left + (plotWidth - barWidth) / 2;
+        ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+        ctx.fillStyle = '#fdfdfd';
+        ctx.fillRect(margin.left, margin.top, plotWidth, plotHeight);
+        for (let h = START_HOUR; h <= END_HOUR; h++) {
+            const y = margin.top + ((h - START_HOUR) / totalHours) * plotHeight;
+            ctx.beginPath(); ctx.moveTo(margin.left, y); ctx.lineTo(margin.left + plotWidth, y); ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 0.7; ctx.stroke();
+        }
+        ctx.fillStyle = '#64748b'; ctx.font = '9px sans-serif'; ctx.textAlign = 'right';
+        for (let h = START_HOUR; h <= END_HOUR; h++) {
+            const y = margin.top + ((h - START_HOUR) / totalHours) * plotHeight;
+            ctx.fillText(`${h}:00`, margin.left - 5, y + 3);
+        }
+        canvas.clickRects = [];
+        PERIOD_ORDER.forEach(period => {
+            const rec = records[period];
+            if (!rec || !rec.start || !rec.end) return;
+            let startTime, endTime;
+            if (rec.fullTimestamps?.start && rec.fullTimestamps?.end) {
+                startTime = new Date(rec.fullTimestamps.start);
+                endTime = new Date(rec.fullTimestamps.end);
+            } else {
+                startTime = new Date(`${today}T${rec.start}:00`);
+                endTime = new Date(`${today}T${rec.end}:00`);
+                if (endTime < startTime) endTime = new Date(endTime.getTime() + 24 * 3600000);
+            }
+            let startHour = startTime.getHours() + startTime.getMinutes() / 60;
+            let endHour = endTime.getHours() + endTime.getMinutes() / 60;
+            if (endHour > 24) endHour = 24;
+            if (startHour < START_HOUR) startHour = START_HOUR;
+            if (endHour > END_HOUR) endHour = END_HOUR;
+            if (startHour >= END_HOUR || endHour <= START_HOUR || (endHour - startHour) < 0.05) return;
+            const y1 = margin.top + ((startHour - START_HOUR) / totalHours) * plotHeight;
+            const y2 = margin.top + ((endHour - START_HOUR) / totalHours) * plotHeight;
+            const blockHeight = Math.max(y2 - y1, 6);
+            ctx.fillStyle = PERIOD_COLORS[period];
+            ctx.beginPath();
+            if (typeof ctx.roundRect === 'function') ctx.roundRect(barX, y1, barWidth, blockHeight, Math.min(7, blockHeight / 2));
+            else ctx.rect(barX, y1, barWidth, blockHeight);
+            ctx.fill();
+            if (blockHeight > 26) {
+                ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+                ctx.fillText(`${rec.start}-${rec.end}`, barX + barWidth / 2, y1 + blockHeight / 2 + 3);
+            }
+            canvas.clickRects.push({ periodKey: period, x1: barX, x2: barX + barWidth, y1, y2 });
+        });
+    }
+    function handleCanvasClick(e) {
+        const canvas = document.getElementById('timelineCanvas');
+        if (!canvas || !canvas.clickRects) return;
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        const mouseX = (e.clientX - rect.left) * scaleX;
+        const mouseY = (e.clientY - rect.top) * scaleY;
+        for (const block of canvas.clickRects) {
+            if (mouseX >= block.x1 && mouseX <= block.x2 && mouseY >= block.y1 && mouseY <= block.y2) {
+                openNoteModal(block.periodKey);
+                return;
+            }
+        }
+    }
+    function openNoteModal(periodKey) {
+        document.getElementById('notePeriodKey').value = periodKey;
+        const key = `${getTodayStr()}_${periodKey}`;
+        document.getElementById('noteContent').value = appData.periodNotes[key] || '';
+        document.getElementById('noteModalOverlay').classList.add('open');
+        document.getElementById('noteContent').focus();
+    }
+    function closeNoteModal() { document.getElementById('noteModalOverlay').classList.remove('open'); }
+    function saveNote() {
+        const periodKey = document.getElementById('notePeriodKey').value;
+        const note = document.getElementById('noteContent').value.trim();
+        const key = `${getTodayStr()}_${periodKey}`;
+        if (note) appData.periodNotes[key] = note; else delete appData.periodNotes[key];
+        saveData(); closeNoteModal(); drawTimeline(); showToast('备注已保存 ✅');
+    }
+    function checkTime(period, type) {
+        if (!PERIOD_ORDER.includes(period)) return;
+        if (!isWithinPeriod(period)) {
+            const names = { morning: '早朝(8:00-12:00)', afternoon: '午朝(12:00-17:00)', evening: '晚朝(17:00-24:00)' };
+            showToast(`⛔ 当前不在${names[period]}打卡时段`);
+            return;
+        }
+        const today = getTodayStr();
+        if (!appData.checkRecords[today]) appData.checkRecords[today] = {};
+        if (!appData.checkRecords[today][period]) appData.checkRecords[today][period] = {};
+        const now = new Date(); const timeStr = formatTimeHM(now);
+        appData.checkRecords[today][period][type] = timeStr;
+        if (!appData.checkRecords[today][period].fullTimestamps) appData.checkRecords[today][period].fullTimestamps = {};
+        appData.checkRecords[today][period].fullTimestamps[type] = now.toISOString();
+        saveData(); showToast(`打卡成功 ${timeStr}`); renderAll();
+    }
+    async function clearPeriod(period) {
+        const today = getTodayStr(); const rec = appData.checkRecords[today];
+        if (!rec || !rec[period] || (!rec[period].start && !rec[period].end)) { showToast('暂无打卡记录可取消'); return; }
+        const periodName = period === 'morning' ? '早朝' : (period === 'afternoon' ? '午朝' : '晚朝');
+        const confirmed = await showConfirm('取消打卡', `确定要取消 ${periodName} 的全部打卡记录吗？`);
+        if (confirmed) { delete rec[period]; saveData(); showToast('打卡已取消'); renderAll(); }
+    }
+    function showConfirm(title, message) {
+        return new Promise((resolve) => {
+            confirmResolve = resolve;
+            document.getElementById('confirmTitle').innerText = title;
+            document.getElementById('confirmMessage').innerText = message;
+            document.getElementById('confirmModal').classList.add('active');
+        });
+    }
+    function closeConfirmModal(result) {
+        document.getElementById('confirmModal').classList.remove('active');
+        if (confirmResolve) { confirmResolve(result); confirmResolve = null; }
+    }
+    function isWithinPeriod(period) {
+        const now = new Date(); const timeValue = now.getHours() + now.getMinutes() / 60;
+        if (period === 'morning') return timeValue >= 8 && timeValue < 12;
+        if (period === 'afternoon') return timeValue >= 12 && timeValue < 17;
+        if (period === 'evening') return timeValue >= 17 && timeValue < 24;
+        return false;
+    }
+    function formatHMS(sec) { const h=Math.floor(sec/3600), m=Math.floor((sec%3600)/60), s=sec%60; return `${h}时${m}分${s}秒`; }
+    function updateTimerDisplay() {
+        let sec = accumulatedSeconds;
+        if (currentTimerStart) sec += Math.floor((Date.now() - currentTimerStart) / 1000);
+        document.getElementById("currentTimerDisplay").innerText = formatHMS(sec);
+    }
+    function startTimer() {
+        if (currentTimerStart) return;
+        currentTimerStart = Date.now();
+        if (timerInterval) clearInterval(timerInterval);
+        timerInterval = setInterval(updateTimerDisplay, 200);
+        const btn = document.getElementById("toggleTimerBtn");
+        btn.innerHTML = '<i class="fas fa-stop"></i> 结束';
+        btn.classList.remove("bg-orange-500");
+        btn.classList.add("bg-red-500");
+    }
+    function stopTimerAndSave() {
+        if (!currentTimerStart && accumulatedSeconds === 0) { alert("尚未开始计时"); return; }
+        let deltaSec = 0;
+        if (currentTimerStart) {
+            deltaSec = Math.floor((Date.now() - currentTimerStart) / 1000);
+            clearInterval(timerInterval);
+            timerInterval = null;
+            currentTimerStart = null;
+        }
+        if (deltaSec > 0) {
+            const minutes = Math.floor(deltaSec / 60);
+            appData.focusSessions.push({ startTimestamp: Date.now() - deltaSec * 1000, durationMinutes: minutes, dateStr: getTodayStr() });
+            accumulatedSeconds += deltaSec;
+            saveData();
+            renderAll();
+            showToast(`✅ 本次专注 ${formatHMS(deltaSec)} 已记录`);
+        } else { showToast("本次计时不足1秒，未记录"); }
+        updateTimerDisplay();
+        const btn = document.getElementById("toggleTimerBtn");
+        btn.innerHTML = '<i class="fas fa-play"></i> 开始';
+        btn.classList.remove("bg-red-500");
+        btn.classList.add("bg-orange-500");
+    }
+    function toggleTimer() { if (currentTimerStart) stopTimerAndSave(); else startTimer(); }
+    function exportICS() {
+        let events = []; const labels = { morning: '早朝', afternoon: '午朝', evening: '晚朝' };
+        for (const [date, periods] of Object.entries(appData.checkRecords)) {
+            for (const [period, times] of Object.entries(periods)) {
+                if (times.start && times.end && times.fullTimestamps?.start && times.fullTimestamps?.end) {
+                    const start = new Date(times.fullTimestamps.start); const end = new Date(times.fullTimestamps.end);
+                    if (start < end) events.push({ summary: `${labels[period] || period} 时长`, start, end, description: `上朝:${times.start} 退朝:${times.end}` });
+                }
+            }
+        }
+        if (events.length === 0) { alert('暂无作息记录可导出'); return; }
+        let ics = 'BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//皇帝进步日记//CN//EN\n';
+        events.forEach(e => { ics += 'BEGIN:VEVENT\n'; ics += `SUMMARY:${e.summary}\n`; ics += `DTSTART:${e.start.toISOString().replace(/[-:]/g, '').split('.')[0]}Z\n`; ics += `DTEND:${e.end.toISOString().replace(/[-:]/g, '').split('.')[0]}Z\n`; ics += `DESCRIPTION:${e.description}\n`; ics += 'END:VEVENT\n'; });
+        ics += 'END:VCALENDAR';
+        const blob = new Blob([ics], { type: 'text/calendar' }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `作息起居_${getTodayStr()}.ics`; link.click(); showToast('📅 日历文件已导出');
+    }
+    function showToast(msg) {
+        const el = document.getElementById('toastEl'); el.textContent = msg; el.classList.add('show');
+        clearTimeout(el._timeout); el._timeout = setTimeout(() => el.classList.remove('show'), 1800);
+    }
+    function syncAccumulatedSeconds() { accumulatedSeconds = getFocusMinutesForDate(getTodayStr()) * 60; }
+    function renderAll() {
+        syncAccumulatedSeconds();
+        updateTimeRangeDisplays();
+        drawTimeline();
+        updateStatsPanel();
+        updateCountdownDisplay();
+        updateProgressTargets();
+        updateTimerDisplay();
+        updateGapBadge();
+    }
+    function updateCountdownDisplay() {
+        const target = new Date(appData.countdown.year, appData.countdown.month - 1, appData.countdown.day);
+        const today = new Date(); today.setHours(0,0,0,0);
+        const diff = Math.ceil((target - today) / 86400000);
+        const txt = diff >= 0 ? `${diff}天` : `已过期${-diff}天`;
+        document.getElementById("countdownName").innerText = appData.countdown.name;
+        document.getElementById("countdownDays").innerHTML = txt + (diff >= 0 ? '' : '<small>⚠️</small>');
+    }
+    function openCountdownEditModal() {
+        const ds = `${appData.countdown.year}-${String(appData.countdown.month).padStart(2,'0')}-${String(appData.countdown.day).padStart(2,'0')}`;
+        document.getElementById("countdownEventName").value = appData.countdown.name;
+        document.getElementById("countdownDate").value = ds;
+        document.getElementById("countdownEditModal").classList.add("active");
+    }
+    function saveCountdown() {
+        const name = document.getElementById("countdownEventName").value.trim();
+        if (!name) return alert("请输入事件名称");
+        const ds = document.getElementById("countdownDate").value;
+        if (!ds) return alert("请选择截止日期");
+        const [y, m, d] = ds.split("-").map(Number);
+        appData.countdown = { name, year: y, month: m, day: d };
+        saveData(); updateCountdownDisplay(); closeModals();
+    }
+    function openWorkoutModal() { document.getElementById("workoutCaloriesInput").value = ""; document.getElementById("workoutCaloriesModal").classList.add("active"); }
+    function closeModals() { document.querySelectorAll(".modal-overlay").forEach(m => m.classList.remove("active")); document.querySelectorAll(".mini-modal-overlay").forEach(m => m.classList.remove("open")); }
+    function setActivePage(page) { document.querySelectorAll('.page').forEach(p => p.classList.remove('active')); document.getElementById(`page${page.charAt(0).toUpperCase() + page.slice(1)}`).classList.add('active'); renderAll(); }
+    function backupData() { const blob = new Blob([JSON.stringify(appData, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `皇帝日记_${getTodayStr()}.json`; a.click(); alert("备份成功"); closeModals(); }
+    function restoreData() { document.getElementById('importInput').click(); closeModals(); }
+
+    // polyfill
+    if (!CanvasRenderingContext2D.prototype.roundRect) {
+        CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r) {
+            if (typeof r === 'number') r = { tl: r, tr: r, br: r, bl: r };
+            this.beginPath(); this.moveTo(x + r.tl, y); this.lineTo(x + w - r.tr, y); this.quadraticCurveTo(x + w, y, x + w, y + r.tr); this.lineTo(x + w, y + h - r.br); this.quadraticCurveTo(x + w, y + h, x + w - r.br, y + h); this.lineTo(x + r.bl, y + h); this.quadraticCurveTo(x, y + h, x, y + h - r.bl); this.lineTo(x, y + r.tl); this.quadraticCurveTo(x, y, x + r.tl, y); this.closePath(); return this;
+        };
+    }
+
+    // 全局事件绑定
+    window.addEventListener('storage', (e) => {
+        if(e.key === STORAGE_WEEK || e.key === STORAGE_CONSUMPTION || e.key === STORAGE_DEFICIT_GOAL) {
+            loadHeatData();
+            updateProgressTargets();
+            updateGapBadge();
+            renderAll();
+        }
+    });
+    document.getElementById("target2")?.addEventListener("click",(e)=>{ e.stopPropagation(); setActivePage('study'); });
+    document.getElementById("target3")?.addEventListener("click",(e)=>{ e.stopPropagation(); setActivePage('diet'); });
+    document.getElementById("toggleTimerBtn")?.addEventListener("click", toggleTimer);
+    document.getElementById("inspireText")?.addEventListener("click",()=>document.getElementById("backupMenuModal").classList.add("active"));
+    document.getElementById("backupDataBtn")?.addEventListener("click",()=>{ backupData(); closeModals(); });
+    document.getElementById("restoreDataBtn")?.addEventListener("click",()=>{ restoreData(); closeModals(); });
+    document.getElementById("importInput")?.addEventListener("change",(e)=>{ const file=e.target.files[0]; if(!file) return; const reader=new FileReader(); reader.onload=ev=>{ try{ const d=JSON.parse(ev.target.result); appData={...appData,...d}; saveData(); renderAll(); alert("恢复成功"); }catch(err){ alert("文件错误"); } }; reader.readAsText(file); e.target.value=""; });
+    document.querySelectorAll(".modal-overlay").forEach(overlay => {
+        overlay.addEventListener('click', function(e) { if (e.target === overlay) closeModals(); });
+    });
+    document.getElementById("noteModalOverlay")?.addEventListener("click",function(e){ if(e.target===this) closeNoteModal(); });
+    document.addEventListener("keydown",function(e){ if(e.key==="Escape") closeNoteModal(); });
+    document.getElementById("timelineCanvas")?.addEventListener("click", handleCanvasClick);
+    document.getElementById('confirmOkBtn')?.addEventListener('click',()=>closeConfirmModal(true));
+    document.getElementById('confirmCancelBtn')?.addEventListener('click',()=>closeConfirmModal(false));
+    document.getElementById('confirmModal')?.addEventListener('click',function(e){ if(e.target===this) closeConfirmModal(false); });
+    window.addEventListener('resize', () => setTimeout(drawTimeline, 150));
+    if (window.ResizeObserver) { const rightPanel = document.getElementById('rightPanel'); if (rightPanel) new ResizeObserver(() => setTimeout(drawTimeline, 100)).observe(rightPanel); }
+
+    // 暴露全局函数
+    window.checkTime = checkTime;
+    window.clearPeriod = clearPeriod;
+    window.exportICS = exportICS;
+    window.saveNote = saveNote;
+    window.closeNoteModal = closeNoteModal;
+    window.openCountdownEditModal = openCountdownEditModal;
+    window.saveCountdown = saveCountdown;
+    window.saveWorkoutCalories = saveWorkoutCalories;
+    window.cancelWorkoutFromModal = cancelWorkoutFromModal;
+    window.openWorkoutModal = openWorkoutModal;
+    window.showDayGoalDetail = showDayGoalDetail;
+    window.openStatsModal = openStatsModal;
+    window.closeStatsModal = closeStatsModal;
+    window.openCalorieModal = openCalorieModal;
+    window.closeCalorieModal = closeCalorieModal;
+    window.saveDeficitGoal = saveDeficitGoal;
+    window.saveBasalMetabolism = saveBasalMetabolism;
+    window.openTrendModal = openTrendModal;
+    window.closeTrendModal = closeTrendModal;
+    window.setActivePage = setActivePage;
+    window.showDeficitDayDetail = showDeficitDayDetail;
+
+    loadData();
+    renderAll();
+    setInterval(()=>{ if(currentTimerStart) updateTimerDisplay(); }, 200);
+</script>
+</body>
+</html>
